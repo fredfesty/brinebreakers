@@ -1,0 +1,5 @@
+// Pretend person against a club: node tools/duel.mjs good lag myStat mySkill foeStat foeSkill [n]
+import { Match } from '../src/sim/match.js'; import { PadBot } from './padbot.mjs';
+const [g, lag, ms, mk, fs, fk, n = 10] = process.argv.slice(2).map(Number), st = v => Array.from({ length: 6 }, () => ({ pace: v, muscle: v, arm: v, shell: v })); let w = 0, f = 0, a = 0; const E = {}, H = [{}, {}];
+for (let i = 0; i < n; i++) { const m = new Match({ teams: [{ name: 'a', skill: mk, st: st(ms) }, { name: 'b', skill: fk, st: st(fs) }], pads: g < 0 ? [] : [{ team: 0 }], seed: i + 5 }), b = new PadBot(m, 0, { good: g, lag, seed: i }); while (!m.over) { m.step(g < 0 ? [] : [b.think()]); m.ev.length = 0; } f += m.score[0]; a += m.score[1]; w += m.score[0] > m.score[1]; for (const s of [0, 1]) for (const k in m.teams[s].stat) H[s][k] = (H[s][k] || 0) + m.teams[s].stat[k] / n; }
+console.log(process.argv.slice(2, 8).join(' '), `won ${w}/${n} ${(f / n).toFixed(0)}-${(a / n).toFixed(0)}`, H.map(h => Object.entries(h).map(([k, v]) => k + ' ' + v.toFixed(0)).join(' ')).join(' | '));

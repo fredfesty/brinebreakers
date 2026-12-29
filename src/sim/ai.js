@@ -1,0 +1,54 @@
+// How players think when nobody holds their pad. One brain runs both teams; skill 0..1 sets reactions, aim and nerve.
+import { sin, cos, min, max, abs, hypot, atan2, clamp, lerp, wrapA, sign, PI } from '../core/math.js';
+import { COURT } from './court.js';
+const SHAPE = [[-.62, 0], [-.40, .42], [-.40, -.42], [-.04, 0], [.40, .50], [.40, -.50]];
+export class Brain {
+  constructor(m) { this.m = m; this.mem = m.P.map((p, i) => ({ T: i * .03, x: p.x, y: p.y, wait: 0, k: i * 1.7, react: 0 })); this.chase = [[], []]; this.ct = 0; }
+  step(dt) {
+    const m = this.m, b = m.ball; this.ct -= dt; if (this.ct <= 0) { this.ct = .1; for (const s of [0, 1]) this.chase[s] = m.P.filter(p => p.team === s && p.state !== 'out').map(p => { const [x, y] = m.lead(p); const d = hypot(p.x - x, p.y - y) + (p.role === 0 ? 5 : 0) + (p.state === 'down' ? 6 : 0) - (p.pad ? 1.5 : 0); return [d, p, x, y]; }).sort((a, c) => a[0] - c[0]); }
+    for (const p of m.P) { if (p.pad || p.state === 'out') continue; p.want.x = p.want.y = 0; p.look = undefined; const M = this.mem[p.id], T = m.teams[p.team]; M.wait -= dt; M.T -= dt; if (p.state === 'down') { M.react = 0; continue; } if (b.owner === p) this.carry(p, M, T, dt); else if (p.role === 0) this.warden(p, M, T, dt); else if (b.owner && b.owner.team === p.team) this.support(p, M, T); else this.defend(p, M, T, dt); }
+  }
+  go(p, x, y, k = 1, stop = .5) { const dx = x - p.x, dy = y - p.y, d = hypot(dx, dy); if (d < stop) return d; let a = atan2(dy, dx); const [ax, ay] = this.dodge(p, cos(a), sin(a)); const s = k * min(1, d / 2.2 + .25); p.want.x = ax * s; p.want.y = ay * s; return d; }
+  // slide round maws and arch posts instead of running into them
+  dodge(p, x, y) { const m = this.m, L = [...m.maws.map(q => [q.x, q.y, COURT.MR + 1.3]), ...m.posts().map(q => [q[0], q[1], 1.6])]; for (const [ox, oy, r] of L) { const dx = ox - p.x, dy = oy - p.y, t = dx * x + dy * y; if (t < 0 || t > r + 4) continue; const e = dx * y - dy * x; if (abs(e) < r) { const s = e >= 0 ? 1 : -1, k = (1 - abs(e) / r) * 1.5; const nx = -y, ny = x; x += nx * k * s; y += ny * k * s; const l = hypot(x, y) || 1; x /= l; y /= l; } } return [x, y]; }
+  near(p, team, x = p.x, y = p.y) { let d = 99, q = null; for (const o of this.m.P) if (o.team === team && o !== p && o.state !== 'out' && o.state !== 'down') { const e = hypot(o.x - x, o.y - y); if (e < d) { d = e; q = o; } } return [d, q]; }
+  // ------------------------------------------------------------------ with the pearl
+  shotValue(p, x = p.x, y = p.y) { const m = this.m, g = m.maws[1 - p.team]; if (g.clamp > 0) return 0; const d = hypot(x - g.x, y - g.y), face = abs(wrapA(atan2(y - g.y, x - g.x) - g.a)); if (d > 20 || face > .95) return 0; const tx = g.x + cos(g.a) * 1.6, ty = g.y + sin(g.a) * 1.6, bl = m.laneBlock({ x, y, team: p.team }, { x: tx, y: ty }, 1.5); return clamp(1.25 - d / 19, 0, 1) * clamp(1.35 - face, 0, 1) * (1 - .30 * min(2, bl)); }
+  carry(p, M, T, dt) {
+    const m = this.m, b = m.ball, g = m.maws[1 - p.team], s = T.skill, dir = m.dirOf(p.team), [dn, q] = this.near(p, 1 - p.team); if (p.state !== 'run') return; const hot = b.surge === 3 && b.hold > 1.5 + s * .4, press = dn < 4.2 || hot;
+    if (p.role === 0) { M.wait = M.fresh === b.last ? M.wait : .5; M.fresh = b.last; this.go(p, g.x * -.75, clamp(p.y, -7, 7) + (p.y > 0 ? 2 : -2), .6); if (b.hold > .55 + (1 - s) * .5 || press) this.dish(p, M, T, .0, true); return; }
+    // heading: a spot in front of the maw's mouth, pushed around by defenders
+    const ang = g.a, R = 8.5, tx = g.x + cos(ang) * R, ty = g.y + sin(ang) * R; let dx = tx - p.x, dy = ty - p.y, l = hypot(dx, dy) || 1; dx /= l; dy /= l; for (const o of m.P) { if (o.team === p.team || o.state === 'out' || o.state === 'down') continue; const ex = p.x - o.x, ey = p.y - o.y, d = hypot(ex, ey) || 1; if (d > 9) continue; const ah = -(ex * dx + ey * dy) / d; if (ah < -.3) continue; const k = (1 - d / 9) * (1.0 + s * .9), side = (dx * ey - dy * ex) >= 0 ? 1 : -1; dx += ex / d * k * .55 + -dy * side * k * .8; dy += ey / d * k * .55 + dx * side * k * .8; } if (abs(p.y) > COURT.HY - 3) dy -= sign(p.y) * .8; l = hypot(dx, dy) || 1; const [ax, ay] = this.dodge(p, dx / l, dy / l); p.want.x = ax; p.want.y = ay; if (l < .001) p.want.x = dir;
+    if (M.T > 0) return; M.T = lerp(.26, .10, s); const sv = this.shotValue(p), need = lerp(.34, .42, s) - (b.surge < 2 ? 0 : .04) - (press ? .12 : 0) - (hot ? .16 : 0); if (sv > need && m.rng() < .85) return this.shoot(p, T);
+    // thread an arch when one is lit, close and roughly ahead
+    if (m.rng() < .25 + .45 * s) for (const a of m.arch) { if (a.cool > 0) continue; const ex = a.x - p.x, ey = a.y - p.y, d = hypot(ex, ey), al = abs(ex * a.nx + ey * a.ny) / (d || 1); if (d < 3 || d > 11 || al < .72) continue; const th = atan2(ey, ex), to = m.bestMate(p, th, .30); if (!to && m.rng() > .25) continue; if (m.laneBlock(p, { x: a.x, y: a.y }) > .4) continue; m.throwFlat(p, th + (m.rng() - .5) * lerp(.22, .05, s), false, to && hypot(to.x - p.x, to.y - p.y) > d ? to : null); return; }
+    const eager = T.style.pass * .5 + s * .35 + (b.surge < 3 ? .1 : 0); if (press ? m.rng() < .16 + .32 * s : b.hold > .9 && m.rng() < eager * .16) this.dish(p, M, T, press ? .05 : .30, hot); void q; void dt; void PI;
+  }
+  shoot(p, T) { const m = this.m, g = m.maws[1 - p.team], s = T.skill, tx = g.x + cos(g.a) * 1.6, ty = g.y + sin(g.a) * 1.6, d = hypot(tx - p.x, ty - p.y), a = atan2(ty - p.y, tx - p.x) + (m.rng() + m.rng() - 1) * lerp(.30, .10, s) * (1.1 - p.st.arm * .03); const bl = m.laneBlock(p, { x: tx, y: ty }, 1.4); if (bl > .8 && d > 7 && m.rng() < .3 + .5 * s) m.lob(p, a, 1, { shot: true, d }); else m.throwFlat(p, a, true); }
+  dish(p, M, T, minGain, must) {
+    const m = this.m, dir = m.dirOf(p.team), s = T.skill; let best = null, bs = must ? -1.2 : minGain; for (const q of m.P) { if (q.team !== p.team || q === p || q.state !== 'run' || (q.role === 0 && !must)) continue; const d = hypot(q.x - p.x, q.y - p.y); if (d < 5 || d > 32) continue; const [od] = this.near(q, 1 - p.team), gain = (q.x - p.x) * dir / 26, open = clamp((od - 2) / 6, 0, 1), bl = m.laneBlock(p, q); const v = gain * .8 + open * .75 + this.shotValue(q) * .9 - bl * .42 - abs(d - 13) * .018 - (q.role === 0 ? .7 : 0) + (m.rng() - .5) * lerp(.5, .1, s); if (v > bs) { bs = v; best = q; } }
+    if (best) m.pass(p, best); else if (must) { const a = dir > 0 ? 0 : PI; m.lob(p, a + (p.y > 0 ? -.4 : .4) * dir, .9); }
+  }
+  // ------------------------------------------------------------------ without it
+  support(p, M, T) {
+    const m = this.m, b = m.ball, dir = m.dirOf(p.team), [hx, hy] = SHAPE[p.role]; if (M.T <= 0) { M.T = .35 + m.rng() * .2; const bx = b.x * dir / COURT.HX, cx = clamp((hx * .62 + bx * .62 + .16) * COURT.HX, -30, 26), cy = hy * COURT.HY + b.y * .18; let bs = -9; for (let i = 0; i < 7; i++) { const a = i * 2.4 + M.k, r = i ? 2.5 + i * .9 : 0, x = clamp((cx + cos(a) * r) * dir, -COURT.HX + 3, COURT.HX - 3), y = clamp(cy + sin(a) * r, -COURT.HY + 2.5, COURT.HY - 2.5), [d] = this.near(p, 1 - p.team, x, y), [md] = this.near(p, p.team, x, y), v = min(d, 8) * .16 + min(md, 9) * .10 - m.laneBlock(b.owner || p, { x, y }) * .5 * (.4 + T.skill) + this.shotValue(p, x, y) * 1.4 * (p.role > 2 ? 1 : .2) - hypot(x - p.x, y - p.y) * .02; if (v > bs) { bs = v; M.x = x; M.y = y; } } }
+    this.go(p, M.x, M.y, .96, .8); p.look = atan2(b.y - p.y, b.x - p.x); this.bash(p, M, T, .25);
+  }
+  defend(p, M, T, dt) {
+    const m = this.m, b = m.ball, dir = m.dirOf(p.team), s = T.skill, own = m.maws[p.team], L = this.chase[p.team].filter(c => !c[1].pad || c[0] < 3), rank = L.findIndex(c => c[1] === p), loose = !b.owner; const th = b.thrown;
+    if (loose && th && th.team === p.team && th.to && th.to !== p && rank !== 0) return this.support(p, M, T);
+    if (rank === 0 || (rank === 1 && !loose && m.rng() < 2 && T.style.press > .45 && hypot(b.x - own.x, b.y) < 34) || (loose && rank === 1 && L[1][0] < 7)) { const c = L[rank]; if (loose) this.go(p, c[2], c[3], 1, .2); else { const o = b.owner, k = rank ? 2.2 : .6, gx = own.x - o.x, gy = own.y - o.y, gl = hypot(gx, gy) || 1; const lag = lerp(.0, .32, s); this.go(p, o.x + o.vx * lag + gx / gl * k, o.y + o.vy * lag + gy / gl * k, lerp(.88, 1, s), .2); } this.bash(p, M, T, 1, dt); return; }
+    // mark somebody: stay between them and our maw
+    const foes = m.P.filter(q => q.team !== p.team && q.role > 1 && q.state !== 'out' && q !== b.owner).sort((a, c) => (a.x - c.x) * dir), i = { 1: 0, 2: 1, 3: 2, 4: 3, 5: 3 }[p.role]; const f = foes[i]; const [hx, hy] = SHAPE[p.role], zx = clamp((hx * .60 + b.x * dir / COURT.HX * .5 - .14) * COURT.HX, -25, 20) * dir, zy = hy * COURT.HY * .85 + b.y * .28; let x = zx, y = zy; if (f && p.role < 4) { const w = .35 + .4 * s; x = lerp(zx, f.x + (own.x - f.x) * .22, w); y = lerp(zy, f.y + (own.y - f.y) * .22, w); } this.go(p, x, y, .94, .9); p.look = atan2(b.y - p.y, b.x - p.x); this.bash(p, M, T, .5, dt);
+  }
+  // tackle whoever is close enough, the carrier first
+  bash(p, M, T, k) {
+    const m = this.m, s = T.skill; if (p.state !== 'run' || p.cool > 0) return; let t = null, d = 9; for (const q of m.P) { if (q.team === p.team || q.state === 'out' || q.state === 'down' || q.safe > 0) continue; const e = hypot(q.x - p.x, q.y - p.y) - (m.own(q) ? 2.2 : 0); if (e < d) { d = e; t = q; } } if (!t) return; const own = m.own(t), r = own ? 4.6 : 3.4, dd = hypot(t.x - p.x, t.y - p.y); if (dd > r || (m.teams[t.team].fx.iron > 0 && s > .3)) { M.react = 0; return; } M.react += 1 / 60; if (M.react < lerp(.34, .07, s)) return; if (m.rng() > (own ? lerp(.04, .17, s) : lerp(.001, .012, T.style.rough) * k)) return; const lead = lerp(.0, .17, s), a = atan2(t.y + t.vy * lead - p.y, t.x + t.vx * lead - p.x) + (m.rng() - .5) * lerp(.5, .1, s); m.tackle(p, a); M.react = 0;
+  }
+  // ------------------------------------------------------------------ the warden keeps to an arc in front of the maw
+  warden(p, M, T, dt) {
+    const m = this.m, b = m.ball, g = m.maws[p.team], s = T.skill, mate = b.owner && b.owner.team === p.team, ba = atan2(b.y - g.y, b.x - g.x), db = hypot(b.x - g.x, b.y - g.y), L = this.chase[p.team]; if (!b.owner && L[0] && L[0][1] === p && db < 11 && !(b.thrown && b.thrown.shot && b.thrown.team !== p.team)) { this.go(p, L[0][2], L[0][3], 1, .2); return; }
+    let a = g.a + clamp(wrapA(ba - g.a), -.75, .75) * .8, R = 5.0; const th = b.thrown; if (!b.owner && th && th.team !== p.team && th.shot) { const sp = hypot(b.vx, b.vy) || 1, t = max(0, (db - 4.6) / sp), x = b.x + b.vx * t, y = b.y + b.vy * t; M.react += dt; if (M.react > lerp(.24, .05, s)) { this.go(p, x, y, 1.0, .15); p.look = ba; return; } } else M.react = 0;
+    if (b.owner && !mate && db < 8.5) R = min(5.6, db - 1.2); this.go(p, g.x + cos(a) * R, g.y + sin(a) * R, mate ? .7 : lerp(.8, 1, s), .3); p.look = ba; if (b.owner && !mate && db < 9) this.bash(p, M, T, .6);
+  }
+}
