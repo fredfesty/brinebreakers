@@ -28,7 +28,7 @@ export const models = {
   sh_1: () => { const m = new Model('sh_1', o(.035)); m.add(inter(shell(sphere(0, 0, -.5, .6), .06), extrude([[-.3, -.2], [.28, -.24], [.34, .1], [.05, .30], [-.25, .18]], -.5, .5)), S1); return m; },
   sh_2: () => { const m = new Model('sh_2', o(.035)); m.add(inter(shell(sphere(0, 0, -.4, .5), .06), extrude([[-.2, -.25], [.22, -.1], [.12, .25], [-.18, .12]], -.5, .5)), S1); return m; },
   sh_3: () => { const m = new Model('sh_3', o(.03)); m.add(inter(shell(sphere(0, 0, -.3, .4), .07), extrude([[-.15, -.12], [.18, -.14], [.02, .2]], -.5, .5)), S2); return m; },
-  pearl: () => { const m = new Model('pearl', o(.026)); m.add(sphere(0, 0, 0, .50), { c: [1, 1, 1], e: 1.2, r: .12, l: 7, k: 11, v: 0 }); return m; },
+  pearl: () => { const m = new Model('pearl', o(.026)); m.add(sphere(0, 0, 0, .50), { c: [1, .16, .13], e: 1.2, r: .12, l: 7, k: 11, v: 0 }); return m; },
   // two bands of old silver that spin round it
   pearl_ring: () => { const m = new Model('pearl_ring', o(.024)); m.add(sub(torus(0, 0, 0, 'z', .62, .075), box(0, .6, 0, .22, .3, .3)), M.brass); m.add(polar(sphere(.70, 0, 0, .085), 5, 'z'), PEARL); return m; },
 };

@@ -16,7 +16,7 @@ float rr(vec2 p,vec2 h,float r){vec2 q=abs(p)-h+r;return length(max(q,0.))+min(m
 float ln(float d,float w){return smoothstep(w+.05,w-.05,abs(d));}
 void main(){
  vec3 P=vP,n=normalize(vN),c,em=vec3(0.),d1=vec3(0.);vec3 b=pow(abs(n),vec3(4.));b/=b.x+b.y+b.z;float r=.7,m=0.,ao=1.,cav=.5;
- float D=rr(P.xy,vec2(37.,20.),8.);vec4 big=texture(uNoise,P.xy*.013),mid=texture(uNoise,P.xy*.061+.3),fin=texture(uNoise,P.xy*.31);
+ float D=rr(P.xy,vec2(45.,24.),8.);vec4 big=texture(uNoise,P.xy*.013),mid=texture(uNoise,P.xy*.061+.3),fin=texture(uNoise,P.xy*.31);
  if(D<.4){
   // ---- tiles
   float jo=0.,id=0.,rise=0.;vec2 g=vec2(0.);
@@ -29,7 +29,7 @@ void main(){
   float hf=step(0.,P.x);vec3 tc=mix(uTeam[0],uTeam[1],hf);float ed=smoothstep(-2.7,-2.5,D)*smoothstep(-.9,-1.1,D);c=mix(c,tc*(.55+.5*t.z),ed*.80);
   // ---- markings
   float wear=mix(.55,1.,smoothstep(.25,.55,mid.y*.6+fin.x*.5)),L=ln(D+2.6,.09);L=max(L,ln(D+1.0,.09));L=max(L,ln(P.x,.13)*step(6.4,length(P.xy)));for(int i=0;i<2;i++){float md=length(P.xy-uMaw[i].xy);L=max(L,ln(md-9.,.11)*step(D,-1.));}float ce=length(P.xy);
-  for(int i=0;i<2;i++){vec2 q=P.xy-vec2(i==0?-14.:14.,0.);float dm=abs(q.x)+abs(q.y);L=max(L,smoothstep(.55,.45,dm));}
+  for(int i=0;i<2;i++){vec2 q=P.xy-vec2(i==0?-17.5:17.5,0.);float dm=abs(q.x)+abs(q.y);L=max(L,smoothstep(.55,.45,dm));}
   c=mix(c,uC[3],L*wear*.88);r=mix(r,.5,L);if(uTheme==3)em+=vec3(.10,.8,.9)*L*.30;
   // ---- old puddles
   float pd=smoothstep(.55,.68,N1(P.xy*.027+.13)*.72+mid.y*.32);if(uTheme==2)pd*=.8;c*=mix(1.,.62,pd);r=mix(r,.05,pd*.92);d1*=1.-.85*pd;{vec2 q=P.xy*.35;float h0=N1(q+uTime*.03),hx=N1(q+vec2(.02,0.)+uTime*.03),hy=N1(q+vec2(0.,.02)+uTime*.03);d1.xy+=pd*vec2(h0-hx,h0-hy)*.55;}

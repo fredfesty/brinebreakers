@@ -15,4 +15,6 @@ export const LIGHT = [
 ];
 export const ROOM = { ...base, L: N([-.45, -.55, .72]), key: [3.6, 3.3, 2.7], sky: [.14, .20, .24], gnd: [.13, .09, .06], fillD: N([.8, -.3, .25]), fill: [.22, .62, .80], rim: [.6, 1.0, 1.2], envK: [3.2, 3.0, 2.6], envS: [.20, .32, .38], envR: [.7, .8, .8], fogA: [.003, .004, .005], fogK: [.006, .008, .008], fog: [.004, 0, 5, .8], air: .010, bloom: .24, vig: .45, con: 1.08, sea: [.35, 0, .16, 0] };
 export const SURGE = [[.95, .92, .80], [.10, .95, 1.0], [.80, .18, 1.0], [1.0, .62, .12]];
+// the ball is this red whatever happens; the surge colours only decorate it
+export const PEARL = [1.0, .012, .010];
 export const css = (c, k = 1) => `rgb(${c.map(v => Math.round(255 * Math.min(1, Math.pow(Math.max(0, v * k), .4545)))).join(',')})`;
